@@ -6,7 +6,7 @@ Built on the Zama Protocol (FHEVM) and deployed on Ethereum Sepolia for the Zama
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
-- **Play:** _link added at deploy_
+- **Play:** https://veilborn-phi.vercel.app (no wallet needed)
 - **Contract:** [`0x047A53dCdA277d5dd77eAF0EA31fD03BA333b0e2`](https://sepolia.etherscan.io/address/0x047A53dCdA277d5dd77eAF0EA31fD03BA333b0e2) on Sepolia
 - **Video:** _link added at submission_
 
