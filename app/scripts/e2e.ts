@@ -33,8 +33,8 @@ lap("welcome (pack + gas drip)", s); console.log("  cards", ids, "eth", await pc
 
 const sdk = new ZamaSDK(createConfig({ chains: [zSepolia], publicClient: pc as never, walletClient: wc as never, storage: memoryStorage, relayers: { [zSepolia.id]: node() } }));
 s = Date.now();
-const handles = await Promise.all(ids.map(async (id) => ((await pc.readContract({ address: G, abi, functionName: "getCard", args: [BigInt(id)] })) as [unknown, Hex])[1]));
-const bal = (await pc.readContract({ address: G, abi, functionName: "confidentialBalanceOf", args: [acct.address] })) as Hex;
+const handles = await Promise.all(ids.map(async (id) => ((await pc.retry(() => pc.readContract({ address: G, abi, functionName: "getCard", args: [BigInt(id)], blockNumber: wr.blockNumber }))) as [unknown, Hex])[1]));
+const bal = (await retry(() => pc.readContract({ address: G, abi, functionName: "confidentialBalanceOf", args: [acct.address], blockNumber: wr.blockNumber }))) as Hex;
 const clear = await retry(() => sdk.decryption.decryptValues([...handles, bal].map((encryptedValue) => ({ encryptedValue, contractAddress: G }))));
 lap("peek 3 powers + shards (user decrypt)", s);
 console.log("  powers", handles.map((h) => clear[h]), "shards", clear[bal]);

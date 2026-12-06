@@ -32,13 +32,46 @@ export interface BattleRow {
 const ZERO = "0x0000000000000000000000000000000000000000";
 const c = { address: VEILBORN, abi: veilbornAbi } as const;
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Read-your-writes on a load-balanced public RPC: some backends lag a few blocks.
+ * Every read is pinned to the newest block we know exists (our own receipts included),
+ * and a backend that hasn't reached it yet is simply retried.
+ */
+let floor = 0n;
+const raise = (n: bigint) => {
+  if (n > floor) floor = n;
+};
+async function head() {
+  try {
+    raise(await publicClient.getBlockNumber({ cacheTime: 0 }));
+  } catch {
+    /* keep the old floor */
+  }
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function read<T>(cfg: any): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < 12; i++) {
+    try {
+      return (await publicClient.readContract({ ...c, ...cfg, ...(floor ? { blockNumber: floor } : {}) })) as T;
+    } catch (e) {
+      last = e;
+      await sleep(Math.min(600 * (i + 1), 2500));
+    }
+  }
+  throw last;
+}
+
 export const beats = (a: Element, b: Element) => (a === 0 && b === 2) || (a === 1 && b === 0) || (a === 2 && b === 1);
 
 export async function readArena(): Promise<Creature[]> {
-  const total = Number(await publicClient.readContract({ ...c, functionName: "totalCards" }));
+  await head();
+  const total = Number(await read<bigint>({ functionName: "totalCards" }));
   const pages: Promise<readonly unknown[]>[] = [];
   for (let s = 0; s < total; s += 150) {
-    pages.push(publicClient.readContract({ ...c, functionName: "getCards", args: [BigInt(s), 150n] }) as Promise<readonly unknown[]>);
+    pages.push(read<readonly unknown[]>({ functionName: "getCards", args: [BigInt(s), 150n] }));
   }
   const rows = (await Promise.all(pages)).flat() as {
     owner: Address;
@@ -71,10 +104,7 @@ export async function readHandles(ids: number[]): Promise<Record<number, Hex>> {
   const out: Record<number, Hex> = {};
   await Promise.all(
     ids.map(async (id) => {
-      const [, handle] = (await publicClient.readContract({ ...c, functionName: "getCard", args: [BigInt(id)] })) as readonly [
-        unknown,
-        Hex,
-      ];
+      const [, handle] = await read<readonly [unknown, Hex]>({ functionName: "getCard", args: [BigInt(id)] });
       out[id] = handle;
     }),
   );
@@ -82,13 +112,10 @@ export async function readHandles(ids: number[]): Promise<Record<number, Hex>> {
 }
 
 export async function readBattles(limit = 40): Promise<BattleRow[]> {
-  const total = Number(await publicClient.readContract({ ...c, functionName: "totalBattles" }));
+  const total = Number(await read<bigint>({ functionName: "totalBattles" }));
   const start = Math.max(0, total - limit);
-  const rows = (await publicClient.readContract({
-    ...c,
-    functionName: "getBattles",
-    args: [BigInt(start), BigInt(limit)],
-  })) as readonly {
+  const rows = await read<
+    readonly {
     attacker: number;
     defender: number;
     challenger: Address;
@@ -97,7 +124,8 @@ export async function readBattles(limit = 40): Promise<BattleRow[]> {
     settled: boolean;
     attackerWon: boolean;
     result: Hex;
-  }[];
+  }[]
+  >({ functionName: "getBattles", args: [BigInt(start), BigInt(limit)] });
   return rows
     .map((r, i) => ({
       id: start + i,
@@ -114,11 +142,12 @@ export async function readBattles(limit = 40): Promise<BattleRow[]> {
 }
 
 export async function readPlayer(addr: Address) {
+  await head();
   const [hasStarter, freeAt, balanceHandle, eth] = await Promise.all([
-    publicClient.readContract({ ...c, functionName: "hasStarter", args: [addr] }),
-    publicClient.readContract({ ...c, functionName: "freePackReadyAt", args: [addr] }),
-    publicClient.readContract({ ...c, functionName: "confidentialBalanceOf", args: [addr] }),
-    publicClient.getBalance({ address: addr }),
+    read<boolean>({ functionName: "hasStarter", args: [addr] }),
+    read<bigint>({ functionName: "freePackReadyAt", args: [addr] }),
+    read<Hex>({ functionName: "confidentialBalanceOf", args: [addr] }),
+    publicClient.getBalance({ address: addr, ...(floor ? { blockNumber: floor } : {}) }).catch(() => 0n),
   ]);
   return { hasStarter: hasStarter as boolean, freeAt: Number(freeAt), balanceHandle: balanceHandle as Hex, eth };
 }
@@ -143,7 +172,8 @@ async function send(functionName: string, args: readonly unknown[] = []) {
     chain: walletClient.chain,
     ...(await fees()),
   });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+  raise(receipt.blockNumber);
   if (receipt.status !== "success") throw new Error("The transaction was reverted.");
   return { hash, receipt };
 }
@@ -176,7 +206,8 @@ export async function welcome(): Promise<{ hash: Hex; ids: number[] }> {
   });
   const body = (await res.json().catch(() => ({}))) as { hash?: Hex; error?: string };
   if (!res.ok || !body.hash) throw new Error(body.error ?? "The gate keeper is busy. Try again in a moment.");
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: body.hash, timeout: 120_000 });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: body.hash, timeout: 180_000 });
+  raise(receipt.blockNumber);
   return { hash: body.hash, ids: bornIds(receipt) };
 }
 

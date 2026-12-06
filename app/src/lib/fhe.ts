@@ -52,16 +52,17 @@ function pick<T>(map: Record<string, T>, handle: string): T | undefined {
  * The relayer can lag the chain by a few blocks right after a transaction and
  * answer "not authorized". Back off and retry instead of surfacing a scary error.
  */
-async function withRetry<T>(fn: () => Promise<T>, tries = 8): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, budgetMs = 90_000): Promise<T> {
+  const start = Date.now();
   let last: unknown;
-  for (let i = 0; i < tries; i++) {
+  for (let i = 0; Date.now() - start < budgetMs; i++) {
     try {
       return await fn();
     } catch (e) {
       last = e;
       const msg = String((e as Error)?.message ?? e);
-      const transient = isRetryable(e) || /not.?authori|not.?allowed|acl|ciphertext|not found|timeout|fetch|429|503/i.test(msg);
-      if (!transient) throw e;
+      // A refused signature will not fix itself; everything else on testnet usually does.
+      if (/reject|denied|user refused|signing/i.test(msg) && !isRetryable(e)) throw e;
       await sleep(Math.min(1500 * (i + 1), 6000));
     }
   }
@@ -87,7 +88,7 @@ export async function decryptMine(handles: Hex[]): Promise<Record<string, bigint
 /** Public read with the KMS proof the contract checks onchain. */
 export async function decryptPublic(handle: Hex): Promise<{ value: bigint; proof: Hex }> {
   const sdk = await getSdk();
-  const res = await withRetry(() => sdk.decryption.decryptPublicValues([handle]), 12);
+  const res = await withRetry(() => sdk.decryption.decryptPublicValues([handle]), 150_000);
   const raw = pick(res.clearValues as Record<string, unknown>, handle);
   const value = toBig(raw);
   return { value, proof: res.decryptionProof as Hex };
