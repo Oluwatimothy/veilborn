@@ -19,7 +19,7 @@ export const SPECIES: Species[] = [
   { name: "Gallowcrow", latin: "Corvus funestus", note: "Remembers every face that looked away." },
   { name: "Moonhare", latin: "Lepus lunaris", note: "Outruns its own shadow, barely." },
   { name: "Coilwyrm", latin: "Serpens tacitus", note: "Its patience is a kind of venom." },
-  { name: "Greyhush", latin: "Vulpes silens", note: "Steps where the snow forgets." },
+  { name: "Greyhush", latin: "Canis tacitus", note: "Its howl arrives a day late." },
 ];
 
 export const ELEMENTS: { name: string; key: "ember" | "tide" | "moss"; verb: string }[] = [
@@ -60,6 +60,6 @@ export function creatureName(species: number, id: number) {
   return `${SPECIES[species]?.name ?? "Unknown"} of ${PLACES[(id * 7 + species) % PLACES.length]}`;
 }
 
-export const artFor = (species: number) => `/creatures/${String(species + 1).padStart(2, "0")}.png`;
+export const artFor = (species: number) => `/creatures/${String(species + 1).padStart(2, "0")}.webp`;
 
 export const elementOf = (e: Element) => ELEMENTS[e];

@@ -78,7 +78,7 @@ export function Duel({ attacker, defender, myPower, onClose, onRematch, onSettle
         <div className="narration" aria-live="polite">
           {done && (
             <div style={{ position: "relative", height: 0 }}>
-              <span className={`stamp ${phase === "won" ? "win" : "loss"}`} style={{ top: -170 }}>
+              <span className={`stamp ${phase === "won" ? "win" : "loss"}`}>
                 {phase === "won" ? "Victorious" : "Repelled"}
               </span>
             </div>

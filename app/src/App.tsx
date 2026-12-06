@@ -111,7 +111,7 @@ function Frontispiece({ onBegin, offline }: { onBegin: () => void; offline: bool
           ))}
         </div>
         <p className="lede">Every creature's strength is sealed onchain. Your rivals can't see it, the chain can't see it, and neither can we.</p>
-        <button className="btn" onClick={onBegin} disabled={offline} autoFocus>
+        <button className="btn" onClick={onBegin} disabled={offline}>
           Open your first pack
         </button>
         <div className="faint" style={{ marginTop: 12, fontSize: 15 }}>
@@ -235,11 +235,17 @@ function Table({ g, toast, setToast, onPack }: { g: G; toast: string | null; set
     return () => clearInterval(t);
   }, []);
 
-  // Select your strongest-looking card by default so the arena is one tap from a fight.
+  // Default to your strongest creature (once you've peeked) so the first fight is a fair one.
+  const [userPicked, setUserPicked] = useState(false);
   useEffect(() => {
-    if (selected === null && g.mine.length) setSelected(g.mine[0].id);
-    if (selected !== null && !g.mine.some((c) => c.id === selected)) setSelected(g.mine[0]?.id ?? null);
-  }, [g.mine, selected]);
+    if (!g.mine.length) return setSelected(null);
+    const known = g.mine.filter((c) => g.powers[c.id] !== undefined);
+    const strongest = known.length ? known.reduce((a, b) => (g.powers[b.id] > g.powers[a.id] ? b : a)) : g.mine[0];
+    const gone = selected !== null && !g.mine.some((c) => c.id === selected);
+    if (selected === null || gone || !userPicked) {
+      if (strongest.id !== selected) setSelected(strongest.id);
+    }
+  }, [g.mine, g.powers, selected, userPicked]);
 
   const mineSel = g.mine.find((c) => c.id === selected) ?? null;
   const byId = useMemo(() => new Map(g.cards.map((c) => [c.id, c])), [g.cards]);
@@ -330,6 +336,7 @@ function Table({ g, toast, setToast, onPack }: { g: G; toast: string | null; set
                 dim={fusing !== null && fusing === c.id}
                 onClick={() => {
                   if (fusing !== null && fusing !== c.id) return doFuse(fusing, c.id);
+                  setUserPicked(true);
                   setSelected(c.id);
                 }}
               />
