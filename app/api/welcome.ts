@@ -14,7 +14,7 @@ const rpcs = (process.env.RPC_URLS ?? "https://ethereum-sepolia-rpc.publicnode.c
 const transport = fallback(rpcs.map((u) => http(u.trim(), { retryCount: 2 })));
 const publicClient = createPublicClient({ chain: sepolia, transport });
 
-const DRIP = parseEther(process.env.DRIP_ETH ?? "0.002");
+const DRIP = parseEther(process.env.DRIP_ETH ?? "0.001");
 const PER_IP_PER_HOUR = Number(process.env.PER_IP_PER_HOUR ?? 6);
 const seen = new Map<string, number[]>(); // best-effort, per warm instance
 
@@ -48,7 +48,18 @@ export default async function handler(req: Req, res: Res) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const nonce = await publicClient.getTransactionCount({ address: account.address, blockTag: "pending" });
-      const hash = await wallet.writeContract({ address: game, abi, functionName: "welcome", args: [player], value: DRIP, nonce });
+      const block = await publicClient.getBlock();
+      const tip = 50_000_000n; // 0.05 gwei: the first pack should land in the next block
+      const hash = await wallet.writeContract({
+        address: game,
+        abi,
+        functionName: "welcome",
+        args: [player],
+        value: DRIP,
+        nonce,
+        maxPriorityFeePerGas: tip,
+        maxFeePerGas: (block.baseFeePerGas ?? 1_000_000n) * 2n + tip,
+      });
       hits.push(now);
       seen.set(ip, hits);
       return res.status(200).json({ hash });

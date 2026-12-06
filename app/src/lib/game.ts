@@ -125,6 +125,15 @@ export async function readPlayer(addr: Address) {
 
 // ───────────────────────────── writes ─────────────────────────────
 
+/** Sepolia's floor tip is ~0.001 gwei and such transactions can sit unmined. A small fixed tip keeps battles snappy. */
+const TIP = 20_000_000n; // 0.02 gwei
+
+async function fees() {
+  const block = await publicClient.getBlock();
+  const base = block.baseFeePerGas ?? 1_000_000n;
+  return { maxPriorityFeePerGas: TIP, maxFeePerGas: base * 2n + TIP };
+}
+
 async function send(functionName: string, args: readonly unknown[] = []) {
   const hash = await walletClient.writeContract({
     ...c,
@@ -132,6 +141,7 @@ async function send(functionName: string, args: readonly unknown[] = []) {
     args: args as never,
     account,
     chain: walletClient.chain,
+    ...(await fees()),
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 120_000 });
   if (receipt.status !== "success") throw new Error("The transaction was reverted.");
